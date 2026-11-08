@@ -1,0 +1,26 @@
+{
+  "manifest": {
+    "apiVersion": 2,
+    "id": "community.webspeak-tsmb",
+    "name": "TSMusicBot WebUI",
+    "version": "0.2.0",
+    "author": "local",
+    "license": "MIT",
+    "description": "TSMusicBot 官方 WebUI 整页移植到 WebSpeak 独立源；后端为透明 REST 代理 + SSE 事件桥，零改动接入。",
+    "scopes": [
+      "server",
+      "instance"
+    ],
+    "client": {
+      "entry": "client/index.html"
+    },
+    "server": {
+      "entry": "server/main.mjs"
+    }
+  },
+  "package": {
+    "ref": "1e8a48207e9b5ee79442bdedf81bab2803ae263e",
+    "path": "packages/webspeak-tsmb.wplugin",
+    "sha256": "11cebf2538708ac4309a7bd35c9212bd3e7554cf31fd5b8367e492efae437eb4"
+  }
+}
