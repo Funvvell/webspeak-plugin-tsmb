@@ -1,0 +1,5 @@
+node_modules/
+webui/dist/
+*.log
+*.tmp
+.DS_Store

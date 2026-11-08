@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.wplugin -text
+*.png -text
+*.ico -text

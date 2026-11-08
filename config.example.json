@@ -1,0 +1,26 @@
+{
+  "_comment": "整页移植版（v0.2.0）。/admin/plugins 字段方向与 activate() 参数相反：页面 config = 公开(publicConfig)，页面 serverConfig = 私密(后端 activate 的 config)。本文件不进 .wplugin 包。",
+  "serverConfig": {
+    "baseUrl": "http://127.0.0.1:3000",
+    "apiKey": "tsmb_REPLACE_WITH_REAL_KEY_FROM_WEBUI",
+    "requestTimeoutMs": 8000,
+    "connectTimeoutMs": 4000,
+    "maxResponseBytes": 1048576,
+    "maxCoverBytes": 2097152,
+    "coverAllowedHosts": []
+  },
+  "config": {
+    "botId": "",
+    "botIdByScope": {},
+    "controlPolicy": "everyone",
+    "pollIntervalMs": 2000,
+    "heartbeatMs": 10000,
+    "idleRoomTTLms": 1800000,
+    "locale": "auto"
+  },
+  "_prerequisite": "音乐机器人 WebUI 用非游客 member/admin 账号生成 API Key（新建 member 默认就有 player.control/player.queue 与 bots:all）；改密码会吊销该账号全部 Key。",
+  "_network": "baseUrl 必须是插件 Node 后端进程能解析到的地址，不是用户浏览器能访问的地址。官方 compose 是 network_mode: host，同机可直接用 127.0.0.1:3000；桥接网络才需要 host.docker.internal:3000 或同 compose 服务名。",
+  "_blocked": "为避免使用服务端 Key 把管理面下放给所有 WebSpeak 用户，插件后端拒绝 /api/keys、/api/users、/api/audit、/api/auth/*、/api/spotify/*、/api/session 写操作、/api/music/local/upload、/api/bot 写管理与配置类写端点。这些请到机器人原 WebUI 操作。",
+  "_build": "npm run build 打包 client/+server/ 到 packages/webspeak-tsmb.wplugin；改过 webui/ 后先跑 npm run build:webui。发布需两个提交，见 README.md。",
+  "_notes": "① 机器人 /ws 只支持浏览器 session（不支持 API Key），已改为插件后端 SSE /events 推同名 init/stateChange 事件；② 伪会话让 WebUI 登录守卫通过，不接触机器人账号体系；③ 前端用 hash 路由 + 相对资源路径以适配独立源子路径；④ 上游 MIT 许可见 LICENSE 与 client/LICENSE.txt。"
+}
