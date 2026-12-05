@@ -3,7 +3,7 @@
     "apiVersion": 2,
     "id": "community.webspeak-tsmb",
     "name": "TSMusicBot WebUI",
-    "version": "0.2.2",
+    "version": "0.2.3",
     "author": "local",
     "license": "MIT",
     "description": "将 TSMusicBot 官方 WebUI 嵌入 WebSpeak。启用前请到「配置插件 → 高级配置」填写：私密配置 {\"apiKey\":\"<TSMusicBot 后台生成的密钥>\",\"baseUrl\":\"http://127.0.0.1:3000\"}（apiKey 必填，以 tsmb 加下划线开头且其后至少 20 位）；公开配置可选 botId、controlPolicy（everyone/host/readonly）、webUiUrl、pollIntervalMs、searchLimit 等。",
@@ -19,8 +19,8 @@
     }
   },
   "package": {
-    "ref": "c3e3f38c0053212e90f6c1bce0dfa6d3cb7bfa51",
+    "ref": "64403bb3bf9160870b896e5de7a053901fb1f502",
     "path": "packages/webspeak-tsmb.wplugin",
-    "sha256": "c9098f7f5d9063e2ca1dc00354e3992a4f56ed5968f7b40ca712b36a34b5d052"
+    "sha256": "bdc23908ae3237a3db3ca9db4cd999d42685fc9bf57c1d424497a811c5920af3"
   }
 }
