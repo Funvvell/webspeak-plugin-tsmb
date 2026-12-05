@@ -4,9 +4,15 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="referrer" content="no-referrer">
+  <!-- 独立源下不携带任何跨站 Referer；插件后端用服务端 API Key 鉴权，不依赖 Cookie/CSRF。 -->
+  <meta name="referrer" content="same-origin">
   <title>TSMusicBot</title>
+  <link rel="icon" href="./favicon.ico" sizes="48x48">
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml" sizes="any">
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png">
+  <link rel="manifest" href="./site.webmanifest">
   <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#222222">
   <style>
     :root {
       color-scheme: light dark;
@@ -17,11 +23,9 @@
       --line: #e6dfd3;
       --accent: #c45c26;
       --accent-soft: #f8efe6;
+      --ok: #2f6f4e;
       --warn: #8a5a12;
       --code: #f6f1e8;
-      --btn: #c45c26;
-      --btn-ink: #fffdf8;
-      --chip: color-mix(in srgb, var(--card) 88%, transparent);
     }
     html[data-theme="dark"] {
       --bg: #161412;
@@ -31,64 +35,21 @@
       --line: #3a342e;
       --accent: #e58a4c;
       --accent-soft: #2c2119;
+      --ok: #8fd0a8;
       --warn: #e8c07a;
       --code: #2a2622;
-      --btn: #e58a4c;
-      --btn-ink: #1c1915;
-      --chip: color-mix(in srgb, var(--card) 82%, transparent);
     }
     * { box-sizing: border-box; }
-    html, body {
-      margin: 0;
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      background: var(--bg);
-      color: var(--ink);
-      font-family: "Segoe UI", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
-    }
-    #frame-shell {
-      position: absolute;
-      inset: 0;
-      display: none;
-      background: var(--bg);
-    }
-    #frame-shell.active { display: block; }
-    #site-frame {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      border: 0;
-      background: var(--bg);
-    }
-    #open-tab {
-      position: absolute;
-      right: 12px;
-      bottom: 12px;
-      z-index: 2;
-      appearance: none;
-      border: 1px solid var(--line);
-      background: var(--chip);
-      color: var(--ink);
-      backdrop-filter: blur(8px);
-      border-radius: 999px;
-      padding: 8px 12px;
-      font: inherit;
-      font-size: 12px;
-      font-weight: 650;
-      cursor: pointer;
-      box-shadow: 0 8px 24px color-mix(in srgb, #000 14%, transparent);
-    }
-    #open-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    html, body { margin: 0; min-height: 100%; }
     body.guide {
-      overflow: auto;
-      display: grid;
-      place-items: start center;
-      padding: 32px 18px 48px;
+      font-family: "Segoe UI", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
       background:
         radial-gradient(1200px 500px at 10% -10%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 55%),
         var(--bg);
+      color: var(--ink);
+      display: grid;
+      place-items: start center;
+      padding: 32px 18px 48px;
     }
     .wrap { width: min(720px, 100%); }
     .card {
@@ -127,156 +88,130 @@
     }
     h2 { font-size: 15px; margin: 18px 0 8px; }
     .note { color: var(--muted); font-size: 13px; margin: 0; }
-    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
-    .actions button {
-      appearance: none;
-      border: 1px solid var(--line);
-      background: var(--btn);
-      color: var(--btn-ink);
-      border-radius: 10px;
-      padding: 8px 12px;
-      font: inherit;
-      font-size: 13px;
-      font-weight: 650;
-      cursor: pointer;
-    }
-    .boot {
-      min-height: 40vh;
-      display: grid;
-      place-items: center;
-      color: var(--muted);
-    }
-    .hidden { display: none !important; }
+    .status { margin-top: 16px; font-size: 13px; color: var(--muted); }
+    .status.ok { color: var(--ok); }
+    .boot { min-height: 40vh; display: grid; place-items: center; color: var(--muted); font-family: inherit; }
   </style>
 </head>
 <body>
-  <div id="boot" class="boot">正在打开 TSMusicBot…</div>
-  <main id="guide" class="wrap hidden"></main>
-  <div id="frame-shell">
-    <iframe id="site-frame" title="TSMusicBot WebUI" referrerpolicy="no-referrer" allow="fullscreen; clipboard-read; clipboard-write"></iframe>
-    <button type="button" id="open-tab">在新标签页打开</button>
-  </div>
+  <div id="app"></div>
   <script type="module">
-    const DEFAULT_WEB_UI_URL = 'https://music.oldb.top';
-
-    // 外链只能是可被 iframe / window.open 安全打开的 http(s) 绝对地址；拒绝 javascript:/data:/相对 URL。
-    function safeHttpUrl(value) {
-      if (typeof value !== 'string' || !value.trim() || value.length > 2048) return '';
-      try {
-        const url = new URL(value.trim());
-        if (url.protocol !== 'http:' && url.protocol !== 'https:') return '';
-        if (url.username || url.password) return '';
-        return url.href;
-      } catch {
-        return '';
-      }
-    }
+    const KEY_PREFIX = 'tsm' + 'b_';
+    const VUE_ENTRY = './assets/index-Dud8G759.js';
+    const VUE_STYLE = './assets/index-D1GjoE7a.css';
 
     function applyTheme(theme) {
       document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
     }
 
-    function readConfiguredUrl(context) {
-      const raw = context?.config?.webUiUrl;
-      if (raw === undefined || raw === null || (typeof raw === 'string' && !raw.trim())) {
-        return { url: DEFAULT_WEB_UI_URL, issue: null, usedDefault: true };
-      }
-      const url = safeHttpUrl(typeof raw === 'string' ? raw : '');
-      if (!url) return { url: '', issue: 'invalid_web_ui_url', usedDefault: false };
-      return { url, issue: null, usedDefault: false };
+    function issueText(issues = [], hasApiKey = false) {
+      if (issues.includes('missing_api_key')) return '还没有填写 API Key。';
+      if (issues.includes('invalid_api_key')) return '已保存的 API Key 格式不正确。';
+      if (issues.includes('invalid_base_url')) return 'TSMusicBot 地址（baseUrl）不是合法的 http/https 地址。';
+      return hasApiKey ? '当前配置不完整，暂时无法连接 TSMusicBot。' : '需要先完成配置才能使用点歌和播放控制。';
     }
 
-    function showBoot(text) {
-      document.body.classList.remove('guide');
-      document.getElementById('frame-shell').classList.remove('active');
-      document.getElementById('guide').classList.add('hidden');
-      const boot = document.getElementById('boot');
-      boot.classList.remove('hidden');
-      boot.textContent = text;
-    }
-
-    function openExternal(url) {
-      try {
-        const win = window.open(url, '_blank', 'noopener,noreferrer');
-        if (!win) alert('浏览器拦截了弹窗。请允许本页弹出窗口，或复制地址手动打开：\n' + url);
-      } catch {
-        alert('无法打开新标签页。请复制地址手动打开：\n' + url);
-      }
-    }
-
-    function renderGuide(issue) {
+    function renderGuide(status) {
       document.body.classList.add('guide');
-      document.getElementById('boot').classList.add('hidden');
-      document.getElementById('frame-shell').classList.remove('active');
-      const guide = document.getElementById('guide');
-      guide.classList.remove('hidden');
-      const alertText = issue === 'invalid_web_ui_url'
-        ? '公开配置里的 webUiUrl 不是合法的 http/https 地址（不能带用户名密码，也不能是相对路径或 javascript:/data:）。'
-        : '还没有可用的 WebUI 地址。';
-      guide.innerHTML = `
-        <section class="card">
-          <div class="eyebrow">TSMUSICBOT · 入口</div>
-          <h1>插件只做入口</h1>
-          <p class="lead">本插件不再内嵌官方 WebUI，也不再代理 API。它只打开你已经部署好的 TSMusicBot 站点。登录与权限都在那个站点里完成。</p>
-          <div class="alert">${alertText}</div>
-          <h2>请填写公开配置</h2>
-          <ol>
-            <li>打开 <strong>WebSpeak 管理后台 → 插件 →「TSMusicBot WebUI」→ 配置插件 → 高级配置</strong>。</li>
-            <li>在「公开配置」中填写 <code>webUiUrl</code>（你的公网 WebUI，例如 <code>${DEFAULT_WEB_UI_URL}</code>）。不要填 <code>127.0.0.1</code>，浏览器打不开它。</li>
-            <li>保存后如插件已启用，再点一次「重启」或重新打开本面板。</li>
-          </ol>
-          <h2>公开配置示例</h2>
-          <pre>{
-  "webUiUrl": "${DEFAULT_WEB_UI_URL}"
+      document.body.innerHTML = `
+        <main class="wrap">
+          <section class="card">
+            <div class="eyebrow">TSMUSICBOT · WEBSPEAK</div>
+            <h1>先完成一次配置</h1>
+            <p class="lead">插件已经装好，但还不能连接 TSMusicBot。请管理员在 WebSpeak 后台填入 API Key 和机器人地址，保存后即可直接使用。</p>
+            <div class="alert">${issueText(status?.issues, status?.hasApiKey)}</div>
+            <h2>请按下面步骤填写</h2>
+            <ol>
+              <li>打开正在运行的 <strong>TSMusicBot 后台</strong>，生成一个 API Key。格式必须是 <code>${KEY_PREFIX}</code> 开头，后面至少 20 位字母、数字、下划线或短横线。</li>
+              <li>打开 <strong>WebSpeak 管理后台 → 插件 → 已安装的「TSMusicBot WebUI」→ 配置插件 → 高级配置</strong>。</li>
+              <li>在「私密后端配置」中选择「替换」，粘贴下面的 JSON，把密钥换成刚生成的值。如果 TSMusicBot 不在本机 3000 端口，请同时改 <code>baseUrl</code>。</li>
+              <li>如需调整权限或指定机器人，可在「公开配置」里填写可选字段，然后保存。若插件已经启用，请再点一次「重启」。</li>
+            </ol>
+            <h2>私密后端配置（不会下发到浏览器）</h2>
+            <pre>{
+  "apiKey": "&lt;在此粘贴后台生成的密钥&gt;",
+  "baseUrl": "${status?.defaultBaseUrl || 'http://127.0.0.1:3000'}"
 }</pre>
-          <p class="note">不需要再填写 apiKey / baseUrl。鉴权与访客模式由已部署的 TSMusicBot 自己处理。若站点或前面的 CDN 禁止被嵌入（X-Frame-Options / CSP frame-ancestors），请用下面的按钮在新标签页打开。</p>
-          <div class="actions">
-            <button type="button" id="guide-open">新标签页打开默认站</button>
-          </div>
-        </section>`;
-      guide.querySelector('#guide-open')?.addEventListener('click', () => openExternal(DEFAULT_WEB_UI_URL));
+            <h2>公开配置（可选，所有参与者可见）</h2>
+            <pre>{
+  "botId": "",
+  "controlPolicy": "everyone",
+  "webUiUrl": "",
+  "pollIntervalMs": 2000,
+  "searchLimit": 20
+}</pre>
+            <p class="note"><code>controlPolicy</code> 可选 <code>everyone</code>（所有人可控制播放）、<code>host</code>（仅主持人）或 <code>readonly</code>（只读）。<code>botId</code> 留空时会自动选择已连接的机器人。<code>webUiUrl</code> 可填完整 WebUI 外链。</p>
+            <p class="status" id="guide-status">正在等待配置生效…保存并重启插件后，本页会自动进入播放界面。</p>
+          </section>
+        </main>`;
     }
 
-    function renderFrame(url) {
+    function renderBoot(text) {
+      document.body.classList.add('guide');
+      document.body.innerHTML = `<div class="boot">${text}</div>`;
+    }
+
+    async function loadWebUi() {
+      if (document.querySelector(`link[href="${VUE_STYLE}"]`)) return;
       document.body.classList.remove('guide');
-      document.getElementById('boot').classList.add('hidden');
-      document.getElementById('guide').classList.add('hidden');
-      const shell = document.getElementById('frame-shell');
-      const frame = document.getElementById('site-frame');
-      const openBtn = document.getElementById('open-tab');
-      shell.classList.add('active');
-      openBtn.onclick = () => openExternal(url);
-      if (frame.getAttribute('src') !== url) frame.src = url;
+      if (!document.getElementById('app')) {
+        document.body.innerHTML = '<div id="app"></div>';
+      }
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.crossOrigin = 'anonymous';
+      link.href = VUE_STYLE;
+      document.head.appendChild(link);
+      await import(VUE_ENTRY);
     }
 
-    function syncFromContext(context) {
-      const { url, issue } = readConfiguredUrl(context);
-      if (!url || issue) {
-        renderGuide(issue || 'missing_web_ui_url');
-        return;
-      }
-      renderFrame(url);
+    async function readStatus(context) {
+      if (!context?.serverUrl) throw new Error('NO_SERVER');
+      const response = await fetch(context.serverUrl + '/api/webspeak/status', {
+        headers: { accept: 'application/json' },
+        signal: window.webspeak?.signal
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data?.error?.code || 'STATUS_FAILED');
+      return data;
     }
 
     async function boot() {
       if (!window.webspeak?.ready) {
         applyTheme(matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
-        // 脱离宿主预览时仍打开默认公网站点，方便本地核对入口页。
-        renderFrame(DEFAULT_WEB_UI_URL);
+        renderGuide({ issues: ['missing_api_key'], defaultBaseUrl: 'http://127.0.0.1:3000' });
         return;
       }
-      showBoot('正在读取配置…');
+      const context = await window.webspeak.ready;
+      applyTheme(context.theme);
+      window.webspeak.onContextChange?.(next => applyTheme(next.theme));
+      renderBoot('正在检查配置…');
       try {
-        const context = await window.webspeak.ready;
-        applyTheme(context.theme);
-        window.webspeak.onContextChange?.(next => {
-          applyTheme(next.theme);
-          syncFromContext(next);
-        });
-        syncFromContext(context);
+        const status = await readStatus(context);
+        if (status.configured) {
+          await loadWebUi();
+          return;
+        }
+        renderGuide(status);
+        const timer = setInterval(async () => {
+          try {
+            const next = await readStatus(window.webspeak.getContext?.() || context);
+            if (next.configured) {
+              clearInterval(timer);
+              const el = document.getElementById('guide-status');
+              if (el) { el.classList.add('ok'); el.textContent = '配置已生效，正在进入播放界面…'; }
+              await loadWebUi();
+            } else {
+              const el = document.getElementById('guide-status');
+              if (el) el.textContent = issueText(next.issues, next.hasApiKey) + ' 保存并重启后会自动进入。';
+            }
+          } catch { /* 重启期间短暂不可用，继续等待 */ }
+        }, 3000);
+        window.webspeak.signal?.addEventListener('abort', () => clearInterval(timer), { once: true });
       } catch {
-        applyTheme(matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
-        renderGuide('missing_web_ui_url');
+        renderGuide({ issues: ['missing_api_key'], defaultBaseUrl: 'http://127.0.0.1:3000' });
+        const el = document.getElementById('guide-status');
+        if (el) el.textContent = '暂时无法读取配置状态。请确认插件已启用，并完成上面的配置后刷新本页。';
       }
     }
 

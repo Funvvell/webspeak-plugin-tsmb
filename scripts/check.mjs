@@ -19,16 +19,16 @@ const requireMetadata = process.argv.includes('--require-metadata');
 assert.equal(manifest.apiVersion, 2);
 assert.equal(manifest.permissions, undefined, 'API v2 禁止 permissions 字段');
 assert.equal(manifest.version, settings.version, 'manifest.version 与 package.json.version 必须一致');
-assert.equal(manifest.server, undefined, '入口版不应声明 server');
+assert.equal(manifest.server?.entry, 'server/main.mjs', '0.2.x 必须带 server 入口');
 assert.deepEqual(pack.manifest, manifest, '包内 manifest 与根目录不一致');
 assert.ok(pack.files[manifest.client.entry], '缺少前端入口');
+assert.ok(pack.files[manifest.server.entry], '缺少后端入口');
 assert.equal(pack.files[manifest.client.entry].encoding, 'utf8');
-assert.ok(!Object.keys(pack.files).some(name => name.startsWith('server/')), '入口版包内不应含 server/');
+assert.equal(pack.files[manifest.server.entry].encoding, 'utf8');
 
-const TEXT = /\.(mjs|js|css|html|json|txt|svg|webmanifest)$/i;
 let compared = 0;
 for (const [name, file] of Object.entries(pack.files)) {
-  assert.match(name, /^client\//, name);
+  assert.match(name, /^(client|server)\//, name);
   assert.ok(!name.split('/').some(part => part === '' || part === '.' || part === '..'), name);
   assert.ok(['utf8', 'base64'].includes(file.encoding), name);
   assert.equal(typeof file.data, 'string', name);
@@ -38,14 +38,12 @@ for (const [name, file] of Object.entries(pack.files)) {
     ? Buffer.from(file.data, 'utf8')
     : Buffer.from(file.data, 'base64');
 
+  // client/LICENSE.txt 必须与仓库根 LICENSE 逐字节一致；其余文件对照 client/ 与 server/。
   const sourceFile = name === 'client/LICENSE.txt'
     ? path.join(root, 'LICENSE')
     : path.join(root, name);
   const source = await readFile(sourceFile);
-  const expected = TEXT.test(name)
-    ? Buffer.from(source.toString('utf8').replace(/\r\n/g, '\n'))
-    : source;
-  assert.deepEqual(stored, expected, name + ' 与源码不一致');
+  assert.deepEqual(stored, source, name + ' 与源码不一致');
   compared += 1;
 }
 
@@ -60,6 +58,7 @@ try {
 
 assert.ok(bytes.length <= 48 * 1024 * 1024, '包超过 48 MiB');
 assert.ok(Object.keys(pack.files).length <= 4096, '文件数超过 4096');
+// 上游 WebUI 自带 Key 前缀字面量用于展示，只拦截「看起来像真实 Key 的长串」。
 assert.equal(/tsm[A-Za-z0-9]*_[A-Za-z0-9_-]{20,}/.test(bytes.toString('utf8')), false, '包体含疑似真实凭据');
 
 try {
