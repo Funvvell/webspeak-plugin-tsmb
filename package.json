@@ -1,13 +1,12 @@
 {
   "name": "webspeak-plugin-tsmb",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "license": "MIT",
-  "description": "TSMusicBot WebUI ported into a WebSpeak API v2 application",
+  "description": "Thin WebSpeak entry that opens your already-deployed TSMusicBot site (default https://music.oldb.top)",
   "scripts": {
     "build": "node scripts/package.mjs",
-    "build:webui": "node scripts/build-webui.mjs",
     "test": "node --test",
     "verify": "npm run build && npm test && node scripts/check.mjs",
     "metadata": "node scripts/metadata.mjs",

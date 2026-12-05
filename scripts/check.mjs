@@ -14,21 +14,21 @@ const manifest = JSON.parse(await readFile(path.join(root, 'manifest.json'), 'ut
 const packageFile = path.join(root, settings.webspeakPlugin.packagePath);
 const bytes = await readFile(packageFile);
 const pack = JSON.parse(bytes);
+const requireMetadata = process.argv.includes('--require-metadata');
 
 assert.equal(manifest.apiVersion, 2);
 assert.equal(manifest.permissions, undefined, 'API v2 禁止 permissions 字段');
 assert.equal(manifest.version, settings.version, 'manifest.version 与 package.json.version 必须一致');
+assert.equal(manifest.server, undefined, '入口版不应声明 server');
 assert.deepEqual(pack.manifest, manifest, '包内 manifest 与根目录不一致');
 assert.ok(pack.files[manifest.client.entry], '缺少前端入口');
-assert.ok(pack.files[manifest.server.entry], '缺少后端入口');
 assert.equal(pack.files[manifest.client.entry].encoding, 'utf8');
-assert.equal(pack.files[manifest.server.entry].encoding, 'utf8');
+assert.ok(!Object.keys(pack.files).some(name => name.startsWith('server/')), '入口版包内不应含 server/');
 
 const TEXT = /\.(mjs|js|css|html|json|txt|svg|webmanifest)$/i;
 let compared = 0;
-let skipped = 0;
 for (const [name, file] of Object.entries(pack.files)) {
-  assert.match(name, /^(client|server)\//, name);
+  assert.match(name, /^client\//, name);
   assert.ok(!name.split('/').some(part => part === '' || part === '.' || part === '..'), name);
   assert.ok(['utf8', 'base64'].includes(file.encoding), name);
   assert.equal(typeof file.data, 'string', name);
@@ -38,19 +38,10 @@ for (const [name, file] of Object.entries(pack.files)) {
     ? Buffer.from(file.data, 'utf8')
     : Buffer.from(file.data, 'base64');
 
-  // server/ 就是源码；client/ 是 WebUI 构建产物，源码在 webui/dist/（CI 未生成时跳过）。
   const sourceFile = name === 'client/LICENSE.txt'
     ? path.join(root, 'LICENSE')
-    : name.startsWith('client/')
-      ? path.join(root, 'webui', 'dist', name.slice('client/'.length))
-      : path.join(root, name);
-  let source;
-  try {
-    source = await readFile(sourceFile);
-  } catch (error) {
-    if (error.code === 'ENOENT' && name.startsWith('client/')) { skipped += 1; continue; }
-    throw error;
-  }
+    : path.join(root, name);
+  const source = await readFile(sourceFile);
   const expected = TEXT.test(name)
     ? Buffer.from(source.toString('utf8').replace(/\r\n/g, '\n'))
     : source;
@@ -69,21 +60,31 @@ try {
 
 assert.ok(bytes.length <= 48 * 1024 * 1024, '包超过 48 MiB');
 assert.ok(Object.keys(pack.files).length <= 4096, '文件数超过 4096');
-// 上游 WebUI 自带 Key 前缀字面量用于展示，只拦截「看起来像真实 Key 的长串」。
 assert.equal(/tsm[A-Za-z0-9]*_[A-Za-z0-9_-]{20,}/.test(bytes.toString('utf8')), false, '包体含疑似真实凭据');
 
 try {
   const metadata = JSON.parse(await readFile(path.join(root, 'plugin.json'), 'utf8'));
-  assert.deepEqual(metadata.manifest, manifest);
-  assert.equal(metadata.package.path, settings.webspeakPlugin.packagePath);
-  assert.match(metadata.package.ref, /^[a-f0-9]{40}$/);
-  assert.equal(metadata.package.sha256, createHash('sha256').update(bytes).digest('hex'));
-  console.log('Package and pinned distribution metadata verified.');
+  const sha = createHash('sha256').update(bytes).digest('hex');
+  const matches =
+    JSON.stringify(metadata.manifest) === JSON.stringify(manifest) &&
+    metadata.package?.path === settings.webspeakPlugin.packagePath &&
+    /^[a-f0-9]{40}$/.test(metadata.package?.ref ?? '') &&
+    metadata.package?.sha256 === sha;
+  if (matches) {
+    console.log('Package and pinned distribution metadata verified.');
+  } else if (requireMetadata) {
+    assert.deepEqual(metadata.manifest, manifest);
+    assert.equal(metadata.package.path, settings.webspeakPlugin.packagePath);
+    assert.match(metadata.package.ref, /^[a-f0-9]{40}$/);
+    assert.equal(metadata.package.sha256, sha);
+  } else {
+    console.log('Package verified; distribution metadata is stale or not yet pinned for this version.');
+  }
 } catch (error) {
-  if (error.code !== 'ENOENT' || process.argv.includes('--require-metadata')) throw error;
+  if (error.code !== 'ENOENT' || requireMetadata) throw error;
   console.log('Package verified; distribution metadata has not been generated yet.');
 }
 
-console.log('  files      : ' + Object.keys(pack.files).length + ' (source-compared ' + compared + ', skipped ' + skipped + ')');
+console.log('  files      : ' + Object.keys(pack.files).length + ' (source-compared ' + compared + ')');
 console.log('  bytes      : ' + bytes.length);
 console.log('  sha256     : ' + createHash('sha256').update(bytes).digest('hex'));
