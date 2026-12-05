@@ -2,3 +2,5 @@
 *.wplugin -text
 *.png -text
 *.ico -text
+LICENSE text eol=crlf
+client/LICENSE.txt text eol=crlf
