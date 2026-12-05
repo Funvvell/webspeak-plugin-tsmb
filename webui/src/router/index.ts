@@ -1,9 +1,9 @@
-import { createRouter, createWebHistory } from 'vue-router';
+import { createRouter, createWebHashHistory } from 'vue-router';
 import { useSession } from '../composables/useSession.js';
 import { usePlayerStore } from '../stores/player.js';
 
 const router = createRouter({
-  history: createWebHistory(),
+  history: createWebHashHistory(),
   routes: [
     { path: '/', name: 'home', component: () => import('../views/Home.vue') },
     { path: '/search', name: 'search', component: () => import('../views/Search.vue') },

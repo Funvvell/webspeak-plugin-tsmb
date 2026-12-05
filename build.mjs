@@ -1,7 +1,7 @@
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-// 打包顺序与换行都参与已发布 .wplugin 的字节：先 server/，再客户端入口，再其余 client/。
+// 打包顺序与换行都参与已发布 .wplugin 的字节：client/ 与 server/ 按相对路径字典序写入。
 // 文本按工作区字节原样写入（不改 CRLF）。行尾由 .gitattributes 固定，因此 CI 能复现同一 SHA-256。
 const [input, output] = process.argv.slice(2);
 if (!input || !output) throw new Error('Usage: node build.mjs APPLICATION_DIR OUTPUT.wplugin');
@@ -24,21 +24,21 @@ async function addFile(name) {
   }
 }
 
-async function collect(directory, skip) {
+async function collect(directory, into) {
   for (const entry of (await readdir(path.join(root, directory), { withFileTypes: true })).sort((a, b) => a.name < b.name ? -1 : 1)) {
     const name = directory + '/' + entry.name;
-    if (skip?.has(name)) continue;
     if (!validPath(name) || entry.isSymbolicLink()) throw new Error('Invalid package path: ' + name);
-    if (entry.isDirectory()) await collect(name, skip);
-    else if (entry.isFile()) await addFile(name);
+    if (entry.isDirectory()) await collect(name, into);
+    else if (entry.isFile()) into.push(name);
     else throw new Error('Only ordinary files are supported: ' + name);
   }
 }
 
-if (manifest.server) await collect('server');
-const entry = manifest.client?.entry;
-if (typeof entry === 'string') await addFile(entry);
-await collect('client', new Set(typeof entry === 'string' ? [entry] : []));
+const names = [];
+await collect('client', names);
+if (manifest.server) await collect('server', names);
+names.sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
+for (const name of names) await addFile(name);
 if (!validPath(manifest.client?.entry) || !manifest.client.entry.startsWith('client/') || files[manifest.client.entry]?.encoding !== 'utf8') throw new Error('Missing HTML client entry');
 if (manifest.server && (!validPath(manifest.server.entry) || !manifest.server.entry.startsWith('server/') || files[manifest.server.entry]?.encoding !== 'utf8')) throw new Error('Missing bundled server entry');
 const bytes = JSON.stringify({ manifest, files });
