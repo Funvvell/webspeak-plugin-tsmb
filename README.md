@@ -2,10 +2,10 @@
 
 把 [TSMusicBot](https://github.com/ZHANGTIANYAO1/teamspeak-music-bot) 官方 Vue WebUI 整页放进 WebSpeak 独立源（API v2）。插件后端是透明 REST 代理 + SSE 事件桥；没有合法 API Key 时只显示配置引导，不崩溃。
 
-- 版本：**0.2.3**（在 0.2.2 上把 Vue Router 改为 `createWebHashHistory`，插件不在站点根路径时界面仍可打开）
+- 版本：**0.2.4**（保留 0.2.3 的 `createWebHashHistory`。引导壳在解析 HTML 时预加载 Vue 的 CSS/JS，状态检查 3 秒超时，挂载前保留启动画面，避免手机上长时间白屏）
 - 内嵌官方 WebUI：**v1.16.2**（`20283aa6a74eed525cf9ccad818bb8c5b5a5749c`，MIT）
 - 许可证：MIT，全文见 [LICENSE](LICENSE)；包内 `client/LICENSE.txt` 是同一文本
-- `client/assets/` 是该版本的构建产物；`client/index.html` 是 WebSpeak 引导壳（未配置时说明如何填写，配置生效后加载 Vue 入口）
+- `client/assets/` 是该版本的构建产物；`client/index.html` 是 WebSpeak 引导壳（未配置时说明如何填写；已配置时并行预加载 Vue，挂载前保留启动画面）
 - `webui/` 是官方 `web/` 的副本，并改了 5 处以适配 WebSpeak：`main.ts`、`api/http.ts`、`composables/useWebSocket.ts`、`router/index.ts`（`createWebHashHistory`）、`vite.config.ts`（`base: './'`、`target: 'esnext'`）
 - `server/` 在缺少或格式不对的 `apiKey` 时进入待配置模式；配好后代理 `/api/*`，并用 SSE `/events` 代替机器人的 `/ws`
 

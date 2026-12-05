@@ -3,6 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!--
+    已配置环境下，主包不能等 /api/webspeak/status 成功才开始下载。
+    modulepreload / preload 在解析 HTML 时就发起请求，且不执行 Vue；
+    未配置仍显示下面的引导页。
+  -->
+  <link rel="modulepreload" href="./assets/index-JFXN7nKc.js" fetchpriority="high">
+  <link rel="preload" href="./assets/index-D1GjoE7a.css" as="style" fetchpriority="high">
   <meta name="robots" content="noindex, nofollow">
   <!-- 独立源下不携带任何跨站 Referer；插件后端用服务端 API Key 鉴权，不依赖 Cookie/CSRF。 -->
   <meta name="referrer" content="same-origin">
@@ -39,8 +46,24 @@
       --warn: #e8c07a;
       --code: #2a2622;
     }
+    /* 脚本尚未拿到宿主主题时，深色系统不要先落在白底上。 */
+    @media (prefers-color-scheme: dark) {
+      html:not([data-theme]) {
+        --bg: #161412;
+        --card: #211e1b;
+        --ink: #f4efe6;
+        --muted: #b1a89c;
+        --line: #3a342e;
+        --accent: #e58a4c;
+        --accent-soft: #2c2119;
+        --ok: #8fd0a8;
+        --warn: #e8c07a;
+        --code: #2a2622;
+      }
+    }
     * { box-sizing: border-box; }
-    html, body { margin: 0; min-height: 100%; }
+    html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--ink); }
+    body { font-family: "Segoe UI", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif; }
     body.guide {
       font-family: "Segoe UI", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
       background:
@@ -90,21 +113,50 @@
     .note { color: var(--muted); font-size: 13px; margin: 0; }
     .status { margin-top: 16px; font-size: 13px; color: var(--muted); }
     .status.ok { color: var(--ok); }
-    .boot { min-height: 40vh; display: grid; place-items: center; color: var(--muted); font-family: inherit; }
+    .boot {
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      align-content: center;
+      gap: 14px;
+      color: var(--muted);
+      font-family: inherit;
+    }
+    .boot p { margin: 0; font-size: 14px; }
+    .boot-spinner {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 3px solid var(--line);
+      border-top-color: var(--accent);
+      animation: boot-spin 0.8s linear infinite;
+    }
+    @keyframes boot-spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) {
+      .boot-spinner { animation: none; }
+    }
   </style>
 </head>
 <body>
-  <div id="app"></div>
+  <div id="app">
+    <div class="boot" id="boot">
+      <div class="boot-spinner" aria-hidden="true"></div>
+      <p id="boot-status" aria-live="polite">正在加载…</p>
+    </div>
+  </div>
   <script type="module">
     const KEY_PREFIX = 'tsm' + 'b_';
     const VUE_ENTRY = './assets/index-JFXN7nKc.js';
     const VUE_STYLE = './assets/index-D1GjoE7a.css';
+    const STATUS_TIMEOUT_MS = 3000;
+    const BOOT_SHELL = '<div id="app"><div class="boot" id="boot"><div class="boot-spinner" aria-hidden="true"></div><p id="boot-status" aria-live="polite">正在加载…</p></div></div>';
 
     function applyTheme(theme) {
       document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
     }
 
     function issueText(issues = [], hasApiKey = false) {
+      if (issues.includes('status_unreachable')) return '暂时无法读取配置状态。请确认插件已启用，并完成配置后刷新本页。';
       if (issues.includes('missing_api_key')) return '还没有填写 API Key。';
       if (issues.includes('invalid_api_key')) return '已保存的 API Key 格式不正确。';
       if (issues.includes('invalid_base_url')) return 'TSMusicBot 地址（baseUrl）不是合法的 http/https 地址。';
@@ -141,39 +193,121 @@
   "searchLimit": 20
 }</pre>
             <p class="note"><code>controlPolicy</code> 可选 <code>everyone</code>（所有人可控制播放）、<code>host</code>（仅主持人）或 <code>readonly</code>（只读）。<code>botId</code> 留空时会自动选择已连接的机器人。<code>webUiUrl</code> 可填完整 WebUI 外链。</p>
-            <p class="status" id="guide-status">正在等待配置生效…保存并重启插件后，本页会自动进入播放界面。</p>
+            <p class="status" id="guide-status">${status?.issues?.includes('status_unreachable')
+              ? issueText(status.issues, status.hasApiKey)
+              : '正在等待配置生效…保存并重启插件后，本页会自动进入播放界面。'}</p>
           </section>
         </main>`;
     }
 
-    function renderBoot(text) {
-      document.body.classList.add('guide');
-      document.body.innerHTML = `<div class="boot">${text}</div>`;
+    function setBootText(text) {
+      const el = document.getElementById('boot-status');
+      if (el) el.textContent = text;
     }
 
-    async function loadWebUi() {
-      if (document.querySelector(`link[href="${VUE_STYLE}"]`)) return;
+    // 引导页会拆掉 #app。回到播放界面时补回启动画面，不要先放一个空的 #app。
+    function showBootShell(text) {
       document.body.classList.remove('guide');
-      if (!document.getElementById('app')) {
-        document.body.innerHTML = '<div id="app"></div>';
-      }
+      if (!document.getElementById('boot-status')) document.body.innerHTML = BOOT_SHELL;
+      setBootText(text);
+    }
+
+    function ensurePreload(rel, href, asValue) {
+      if (document.querySelector(`link[rel="${rel}"][href="${href}"]`)) return;
       const link = document.createElement('link');
-      link.rel = 'stylesheet';
-      link.crossOrigin = 'anonymous';
-      link.href = VUE_STYLE;
+      link.rel = rel;
+      link.href = href;
+      if (asValue) link.as = asValue;
+      link.fetchPriority = 'high';
       document.head.appendChild(link);
+    }
+
+    ensurePreload('modulepreload', VUE_ENTRY);
+    ensurePreload('preload', VUE_STYLE, 'style');
+
+    function applyVueStyle() {
+      if (document.querySelector(`link[rel="stylesheet"][href="${VUE_STYLE}"]`)) return Promise.resolve();
+      return new Promise(resolve => {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = VUE_STYLE;
+        link.onload = () => resolve();
+        link.onerror = () => resolve();
+        document.head.appendChild(link);
+      });
+    }
+
+    let webUiPromise = null;
+    function loadWebUi() {
+      if (!webUiPromise) {
+        webUiPromise = startWebUi().catch(error => {
+          webUiPromise = null;
+          throw error;
+        });
+      }
+      return webUiPromise;
+    }
+
+    async function startWebUi() {
+      const styled = applyVueStyle();
+      showBootShell('正在进入播放界面…');
+      await styled;
       await import(VUE_ENTRY);
+    }
+
+    function statusSignal() {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), STATUS_TIMEOUT_MS);
+      const host = window.webspeak?.signal;
+      const onAbort = () => controller.abort();
+      if (host) {
+        if (host.aborted) controller.abort();
+        else host.addEventListener('abort', onAbort, { once: true });
+      }
+      return {
+        signal: controller.signal,
+        done() {
+          clearTimeout(timer);
+          host?.removeEventListener?.('abort', onAbort);
+        }
+      };
     }
 
     async function readStatus(context) {
       if (!context?.serverUrl) throw new Error('NO_SERVER');
-      const response = await fetch(context.serverUrl + '/api/webspeak/status', {
-        headers: { accept: 'application/json' },
-        signal: window.webspeak?.signal
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data?.error?.code || 'STATUS_FAILED');
-      return data;
+      const pending = statusSignal();
+      try {
+        const response = await fetch(context.serverUrl + '/api/webspeak/status', {
+          headers: { accept: 'application/json' },
+          signal: pending.signal
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data?.error?.code || 'STATUS_FAILED');
+        return data;
+      } finally {
+        pending.done();
+      }
+    }
+
+    function watchUntilConfigured(context) {
+      const timer = setInterval(async () => {
+        try {
+          const next = await readStatus(window.webspeak.getContext?.() || context);
+          if (next.configured) {
+            clearInterval(timer);
+            const el = document.getElementById('guide-status');
+            if (el) { el.classList.add('ok'); el.textContent = '配置已生效，正在进入播放界面…'; }
+            await loadWebUi();
+          } else {
+            const text = issueText(next.issues, next.hasApiKey);
+            const alert = document.querySelector('.alert');
+            if (alert) alert.textContent = text;
+            const el = document.getElementById('guide-status');
+            if (el) el.textContent = text + ' 保存并重启后会自动进入。';
+          }
+        } catch { /* 重启或短暂超时，继续等待 */ }
+      }, 3000);
+      window.webspeak?.signal?.addEventListener('abort', () => clearInterval(timer), { once: true });
     }
 
     async function boot() {
@@ -185,34 +319,25 @@
       const context = await window.webspeak.ready;
       applyTheme(context.theme);
       window.webspeak.onContextChange?.(next => applyTheme(next.theme));
-      renderBoot('正在检查配置…');
+      setBootText('正在检查配置…');
+      let status;
       try {
-        const status = await readStatus(context);
-        if (status.configured) {
-          await loadWebUi();
-          return;
-        }
-        renderGuide(status);
-        const timer = setInterval(async () => {
-          try {
-            const next = await readStatus(window.webspeak.getContext?.() || context);
-            if (next.configured) {
-              clearInterval(timer);
-              const el = document.getElementById('guide-status');
-              if (el) { el.classList.add('ok'); el.textContent = '配置已生效，正在进入播放界面…'; }
-              await loadWebUi();
-            } else {
-              const el = document.getElementById('guide-status');
-              if (el) el.textContent = issueText(next.issues, next.hasApiKey) + ' 保存并重启后会自动进入。';
-            }
-          } catch { /* 重启期间短暂不可用，继续等待 */ }
-        }, 3000);
-        window.webspeak.signal?.addEventListener('abort', () => clearInterval(timer), { once: true });
+        status = await readStatus(context);
       } catch {
-        renderGuide({ issues: ['missing_api_key'], defaultBaseUrl: 'http://127.0.0.1:3000' });
-        const el = document.getElementById('guide-status');
-        if (el) el.textContent = '暂时无法读取配置状态。请确认插件已启用，并完成上面的配置后刷新本页。';
+        renderGuide({ issues: ['status_unreachable'], defaultBaseUrl: 'http://127.0.0.1:3000' });
+        watchUntilConfigured(context);
+        return;
       }
+      if (status.configured) {
+        try {
+          await loadWebUi();
+        } catch {
+          setBootText('界面加载失败，请刷新重试。');
+        }
+        return;
+      }
+      renderGuide(status);
+      watchUntilConfigured(context);
     }
 
     boot();
