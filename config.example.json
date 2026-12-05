@@ -1,5 +1,5 @@
 {
-  "_comment": "整页移植版（v0.2.3）。/admin/plugins 字段方向与 activate() 参数相反：页面 config = 公开(publicConfig)，页面 serverConfig = 私密(后端 activate 的 config)。本文件不进 .wplugin 包。",
+  "_comment": "整页移植版（v0.2.4）。/admin/plugins 字段方向与 activate() 参数相反：页面 config = 公开(publicConfig)，页面 serverConfig = 私密(后端 activate 的 config)。本文件不进 .wplugin 包。",
   "serverConfig": {
     "baseUrl": "http://127.0.0.1:3000",
     "apiKey": "tsmb_REPLACE_WITH_REAL_KEY_FROM_WEBUI",

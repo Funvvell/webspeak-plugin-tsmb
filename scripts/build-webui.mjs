@@ -25,8 +25,13 @@ const css = builtIndex.match(/href="(\.\/assets\/[^"]+\.css)"/);
 if (!js || !css) throw new Error('Vite index.html 中找不到入口 js/css');
 const next = shell
   .replace(/const VUE_ENTRY = '[^']*'/, `const VUE_ENTRY = '${js[1]}'`)
-  .replace(/const VUE_STYLE = '[^']*'/, `const VUE_STYLE = '${css[1]}'`);
+  .replace(/const VUE_STYLE = '[^']*'/, `const VUE_STYLE = '${css[1]}'`)
+  .replace(/rel="modulepreload" href="[^"]+"/, `rel="modulepreload" href="${js[1]}"`)
+  .replace(/rel="preload" href="[^"]+" as="style"/, `rel="preload" href="${css[1]}" as="style"`);
 if (!next.includes(js[1]) || !next.includes(css[1])) throw new Error('未能写回引导壳中的资源路径');
+if (next.split(js[1]).length - 1 < 2 || next.split(css[1]).length - 1 < 2) {
+  throw new Error('引导壳应同时包含 head 预加载与 VUE_* 常量');
+}
 await writeFile(shellPath, next);
 await cp(path.join(root, 'LICENSE'), path.join(client, 'LICENSE.txt'));
 console.log('WebUI rebuilt into client/. Shell assets: ' + js[1] + ' ' + css[1]);
