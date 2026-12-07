@@ -188,11 +188,12 @@
             <pre>{
   "botId": "",
   "controlPolicy": "everyone",
+  "powerPolicy": "host",
   "webUiUrl": "",
   "pollIntervalMs": 2000,
   "searchLimit": 20
 }</pre>
-            <p class="note"><code>controlPolicy</code> 可选 <code>everyone</code>（所有人可控制播放）、<code>host</code>（仅主持人）或 <code>readonly</code>（只读）。<code>botId</code> 留空时会自动选择已连接的机器人。<code>webUiUrl</code> 可填完整 WebUI 外链。</p>
+            <p class="note"><code>controlPolicy</code> 可选 <code>everyone</code>（所有人可控制播放）、<code>host</code>（仅主持人）或 <code>readonly</code>（只读）。<code>powerPolicy</code> 单独控制机器人连线/断线，可选同样三个值，默认 <code>host</code>（仅主持人），不要与点歌权限混用。<code>botId</code> 留空时会自动选择已连接的机器人。<code>webUiUrl</code> 可填完整 WebUI 外链。</p>
             <p class="status" id="guide-status">${status?.issues?.includes('status_unreachable')
               ? issueText(status.issues, status.hasApiKey)
               : '正在等待配置生效…保存并重启插件后，本页会自动进入播放界面。'}</p>

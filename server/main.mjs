@@ -59,7 +59,8 @@ export default async function activate({
     formatMembers: (scope, members) => ({
       members,
       hostId: state.room(scope).hostId,
-      policy: cfg.controlPolicy
+      policy: cfg.controlPolicy,
+      powerPolicy: cfg.powerPolicy
     })
   });
 

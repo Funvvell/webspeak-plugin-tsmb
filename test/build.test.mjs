@@ -17,7 +17,7 @@ test('构建产物是合规 API v2 包，且不含凭据前缀', async () => {
     const raw = await readFile(out, 'utf8');
     const pkg = JSON.parse(raw);
     assert.equal(pkg.manifest.apiVersion, 2);
-    assert.equal(pkg.manifest.version, '0.2.4');
+    assert.equal(pkg.manifest.version, '0.2.5');
     assert.equal('permissions' in pkg.manifest, false);
     assert.equal(pkg.manifest.id, 'community.webspeak-tsmb');
     assert.equal(pkg.manifest.server.entry, 'server/main.mjs');
@@ -31,13 +31,16 @@ test('构建产物是合规 API v2 包，且不含凭据前缀', async () => {
     assert.match(shell, /STATUS_TIMEOUT_MS = 3000/);
     assert.match(shell, /id="boot-status"/);
     assert.match(shell, /先完成一次配置/);
+    assert.match(shell, /powerPolicy/);
+    assert.equal(entryName, 'index-JFXN7nKc.js');
+    assert.match(shell, /index-D1GjoE7a\.css/);
     assert.match(shell, /'tsm' \+ 'b_'/);
     assert.equal(/<div id="app">\s*<\/div>/.test(shell), false);
     const bundle = pkg.files['client/assets/' + entryName].data;
     assert.match(bundle, /includes\("#"\)\|\|\(e\+="#"/);
     assert.equal(
       createHash('sha256').update(raw).digest('hex'),
-      '181edc124e0ce30067649a4822848665766886bae3603a87347dea9e8667e3d6'
+      'db0e5cd822b5b8f4841225a2b303f27827abb6b06f9651e01aff45efedd0f7a6'
     );
     assert.ok(Object.keys(pkg.files).every(k => /^(client|server)\//.test(k)));
     assert.ok(Object.keys(pkg.files).length >= 10);

@@ -11,6 +11,7 @@ test('normalizeConfig 接受合法私密配置并填默认值', () => {
   assert.equal(cfg.baseUrl, 'http://127.0.0.1:3000');
   assert.equal(cfg.apiKey, KEY);
   assert.equal(cfg.controlPolicy, 'everyone');
+  assert.equal(cfg.powerPolicy, 'host');
   assert.equal(cfg.pollIntervalMs, 2000);
   assert.equal(cfg.searchLimit, 20);
   assert.equal(cfg.lyricsEnabled, true);
@@ -64,7 +65,9 @@ test('publicView 不泄露私密字段', () => {
   assert.equal(view.configured, true);
   assert.equal(view.botId, 'bot-9');
   assert.equal(view.controlPolicy, 'host');
+  assert.equal(view.powerPolicy, 'host');
   assert.equal(view.capability.control, true);
+  assert.equal(view.capability.power, true);
 });
 
 test('publicConfig 越界值被 clamp，非法策略回退', () => {
@@ -73,6 +76,7 @@ test('publicConfig 越界值被 clamp，非法策略回退', () => {
     searchMaxLimit: 50, progressIntervalMs: 1
   });
   assert.equal(cfg.controlPolicy, 'everyone');
+  assert.equal(cfg.powerPolicy, 'host');
   assert.equal(cfg.pollIntervalMs, 500);
   assert.equal(cfg.searchLimit, 50);
   assert.equal(cfg.progressIntervalMs, 100);
