@@ -3,7 +3,12 @@
 // API Key 只存在于本进程内存中，绝不下发到浏览器。
 import { AppError, assert, requireWspeak, reply, fetchWithLimit } from './util.mjs';
 import { statusView } from './config.mjs';
-import { RATE_RULES } from './authz.mjs';
+import {
+  RATE_RULES,
+  isBotPowerWrite,
+  authorizePower,
+  canGrantBotManage
+} from './authz.mjs';
 
 const WRITE_METHODS = ['POST', 'PUT', 'DELETE', 'PATCH'];
 
@@ -20,16 +25,25 @@ const ALWAYS_BLOCKED = [
 ];
 const ADMIN_WRITE = /^\/api\/bot(\/|$)/;
 
-// 让 WebUI 的登录守卫通过，但不暴露机器人真实账号体系。
-const FAKE_USER = Object.freeze({
-  id: 'webspeak',
-  username: 'WebSpeak',
-  role: 'member',
-  capabilities: ['player.control', 'player.queue'],
-  bots: 'all',
-  guest: null,
-  accentColor: null
-});
+const BASE_CAPABILITIES = Object.freeze(['player.control', 'player.queue']);
+
+function buildFakeUser({ context, room, cfg }) {
+  const capabilities = [...BASE_CAPABILITIES];
+  // 仅在通过 powerPolicy 后附带 bot.manage，供设置页显示连线/断线入口；
+  // 其它管理写操作仍由下方 ADMIN_WRITE 拦截。
+  if (canGrantBotManage({ context, room, policy: cfg.powerPolicy })) {
+    capabilities.push('bot.manage');
+  }
+  return {
+    id: 'webspeak',
+    username: 'WebSpeak',
+    role: 'member',
+    capabilities,
+    bots: 'all',
+    guest: null,
+    accentColor: null
+  };
+}
 
 export function createRouter({ cfg, bot, poller, hub, state, limiter, log = () => {}, signal } = {}) {
   async function rawBody(req, limit = 2 * 1024 * 1024) {
@@ -91,6 +105,12 @@ export function createRouter({ cfg, bot, poller, hub, state, limiter, log = () =
     return { botId, bots };
   }
 
+  function maybeClaimHost(scopeKey, selfId) {
+    const room = state.room(scopeKey);
+    if (!room.hostId) state.setHost(scopeKey, selfId);
+    return room;
+  }
+
   async function route(req, res) {
     const c = requireWspeak(req);
     const url = new URL(req.url || '/', 'http://app.local');
@@ -98,6 +118,7 @@ export function createRouter({ cfg, bot, poller, hub, state, limiter, log = () =
     const method = (req.method || 'GET').toUpperCase();
     const scopeKey = c.scope.key;
     const isWrite = WRITE_METHODS.includes(method);
+    const powerWrite = isBotPowerWrite(method, pathname);
 
     // 配置状态给前端引导页使用；响应中不含 apiKey / baseUrl。
     if (method === 'GET' && pathname === '/api/webspeak/status') {
@@ -113,7 +134,9 @@ export function createRouter({ cfg, bot, poller, hub, state, limiter, log = () =
     if (method === 'GET' && pathname === '/events') {
       const peer = hub.join(req, res);
       const room = state.room(scopeKey);
-      if (cfg.controlPolicy === 'host' && !room.hostId) state.setHost(scopeKey, c.self.id);
+      if ((cfg.controlPolicy === 'host' || cfg.powerPolicy === 'host') && !room.hostId) {
+        state.setHost(scopeKey, c.self.id);
+      }
       const { bots } = await ensurePoller(scopeKey);
       const snap = state.getSnapshot(scopeKey);
       hub.emit(peer, 'init', { bots: bots || (snap ? [snap.status] : []) });
@@ -124,13 +147,42 @@ export function createRouter({ cfg, bot, poller, hub, state, limiter, log = () =
     if (pathname === '/api/session/needs-setup') {
       return reply(res, { needsSetup: false, guestAllowed: false }, 200);
     }
-    if (pathname === '/api/session/me') return reply(res, FAKE_USER, 200);
+    if (pathname === '/api/session/me') {
+      const room = await state.ensure(scopeKey);
+      if (cfg.powerPolicy === 'host' && !room.hostId && hub.list(scopeKey).length) {
+        state.setHost(scopeKey, c.self.id);
+      }
+      return reply(res, buildFakeUser({ context: c, room: state.room(scopeKey), cfg }), 200);
+    }
 
-    if (ALWAYS_BLOCKED.some(re => re.test(pathname)) || (isWrite && ADMIN_WRITE.test(pathname))) {
+    if (ALWAYS_BLOCKED.some(re => re.test(pathname))) {
       return reply(res, {
         error: { code: 'FORBIDDEN', message: '该管理操作请在机器人完整 WebUI 中完成' }
       }, 403);
     }
+
+    // 其它 /api/bot 写操作仍拦截；仅 start/stop 走独立 powerPolicy。
+    if (isWrite && ADMIN_WRITE.test(pathname) && !powerWrite) {
+      return reply(res, {
+        error: { code: 'FORBIDDEN', message: '该管理操作请在机器人完整 WebUI 中完成' }
+      }, 403);
+    }
+
+    if (powerWrite) {
+      assert(limiter.check(c.self.id, RATE_RULES.control), 'RATE_LIMITED', 429);
+      const room = await state.ensure(scopeKey);
+      state.touch(scopeKey);
+      if (cfg.powerPolicy === 'host') {
+        if (!room.hostId && hub.list(scopeKey).length) state.setHost(scopeKey, c.self.id);
+        // 尚无 SSE 成员时，允许首个写操作者认领主持人（与 controlPolicy=host 行为一致）。
+        if (!room.hostId) maybeClaimHost(scopeKey, c.self.id);
+      }
+      authorizePower({ context: c, room: state.room(scopeKey), policy: cfg.powerPolicy });
+      await ensurePoller(scopeKey);
+      await proxy(req, res, url, method);
+      return;
+    }
+
     if (isWrite && cfg.controlPolicy === 'readonly') {
       return reply(res, { error: { code: 'READONLY', message: '当前为只读模式' } }, 403);
     }

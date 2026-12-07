@@ -52,8 +52,9 @@ function parseApiKey(config) {
  *   requestTimeoutMs / connectTimeoutMs / maxResponseBytes / maxCoverBytes / coverAllowedHosts 可选
  *
  * 公开配置（「高级配置 → 公开配置」，所有参与者可见）：
- *   botId, botIdByScope, controlPolicy (everyone|host|readonly), webUiUrl,
- *   pollIntervalMs, progressIntervalMs, searchLimit, searchMaxLimit, searchOffsetMax,
+ *   botId, botIdByScope, controlPolicy (everyone|host|readonly),
+ *   powerPolicy (everyone|host|readonly，默认 host；控制连线/断线),
+ *   webUiUrl, pollIntervalMs, progressIntervalMs, searchLimit, searchMaxLimit, searchOffsetMax,
  *   maxQueueDisplay, lyricsEnabled, coverProxyEnabled, heartbeatMs, idleRoomTTLms, locale
  */
 export function normalizeConfig(config = {}, publicConfig = {}) {
@@ -95,6 +96,8 @@ export function normalizeConfig(config = {}, publicConfig = {}) {
     botIdByScope,
     webUiUrl: safeHttpUrl(pub.webUiUrl),
     controlPolicy: POLICIES.includes(pub.controlPolicy) ? pub.controlPolicy : 'everyone',
+    // 连线/断线比点歌更敏感：默认仅主持人，不跟 controlPolicy=everyone 走。
+    powerPolicy: POLICIES.includes(pub.powerPolicy) ? pub.powerPolicy : 'host',
     pollIntervalMs: clampInt(pub.pollIntervalMs, 500, 60000, 2000),
     progressIntervalMs: clampInt(pub.progressIntervalMs, 100, 5000, 500),
     searchLimit: clampInt(pub.searchLimit, 1, 50, 20),
@@ -119,6 +122,7 @@ export function publicView(cfg) {
     hasScopeBinding: Object.keys(cfg.botIdByScope || {}).length > 0,
     webUiUrl: cfg.webUiUrl,
     controlPolicy: cfg.controlPolicy,
+    powerPolicy: cfg.powerPolicy,
     pollIntervalMs: cfg.pollIntervalMs,
     progressIntervalMs: cfg.progressIntervalMs,
     searchLimit: cfg.searchLimit,
@@ -132,6 +136,7 @@ export function publicView(cfg) {
       lyrics: cfg.lyricsEnabled,
       coverProxy: cfg.coverProxyEnabled,
       control: cfg.controlPolicy !== 'readonly',
+      power: cfg.powerPolicy !== 'readonly',
       fullWebUi: !!cfg.webUiUrl
     }
   };

@@ -185,6 +185,40 @@ test('SSE /events 提供 init 并在轮询后推送 stateChange', async () => {
   });
 });
 
+test('powerPolicy 只放行 start/stop，其它 bot 写操作仍拦截', async () => {
+  await withPlugin({}, async ({ call, seen }) => {
+    const start = await call('POST', '/api/bot/b1/start', {});
+    assert.equal(start.statusCode, 200);
+    const stop = await call('POST', '/api/bot/b1/stop', {});
+    assert.equal(stop.statusCode, 200);
+    const config = await call('POST', '/api/bot/b1/config', { x: 1 });
+    assert.equal(config.statusCode, 403);
+    assert.equal(body(config).error.code, 'FORBIDDEN');
+    const remove = await call('DELETE', '/api/bot/b1');
+    assert.equal(remove.statusCode, 403);
+    assert.equal(body(remove).error.code, 'FORBIDDEN');
+    const stranger = await call('POST', '/api/bot/b1/start', {}, ctx('u2'));
+    assert.equal(stranger.statusCode, 403);
+    assert.equal(body(stranger).error.code, 'POLICY_DENIED');
+    assert.ok(seen.some(item => item.method === 'POST' && item.url === '/api/bot/b1/start'));
+    assert.ok(seen.every(item => item.url !== '/api/bot/b1/config' && item.url !== '/api/bot/b1'));
+  });
+});
+
+test('powerPolicy=readonly 拒绝连线，powerPolicy=everyone 允许非主持人', async () => {
+  await withPlugin({ powerPolicy: 'readonly' }, async ({ call }) => {
+    const start = await call('POST', '/api/bot/b1/start', {});
+    assert.equal(start.statusCode, 403);
+    assert.equal(body(start).error.code, 'READONLY');
+    const pause = await call('POST', '/api/player/b1/pause', {});
+    assert.equal(pause.statusCode, 200);
+  });
+  await withPlugin({ powerPolicy: 'everyone' }, async ({ call }) => {
+    const start = await call('POST', '/api/bot/b1/start', {}, ctx('u2'));
+    assert.equal(start.statusCode, 200);
+  });
+});
+
 test('readonly 策略放行只读、拒绝所有写操作', async () => {
   await withPlugin({ controlPolicy: 'readonly' }, async ({ call }) => {
     const read = await call('GET', '/api/health');

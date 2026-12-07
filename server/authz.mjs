@@ -8,6 +8,14 @@ export const RATE_RULES = {
   read: { capacity: 60, refillMs: 10000 }
 };
 
+/** POST /api/bot/:id/start|stop — 连线/断线，与其它 /api/bot 写操作分开放行。 */
+export const BOT_POWER_WRITE = /^\/api\/bot\/[^/]+\/(start|stop)$/;
+
+export function isBotPowerWrite(method, pathname) {
+  const m = String(method || '').toUpperCase();
+  return m === 'POST' && BOT_POWER_WRITE.test(String(pathname || ''));
+}
+
 export function createRateLimiter() {
   const buckets = new Map();
   return {
@@ -33,6 +41,25 @@ export function authorize({ context, room, policy, isRead }) {
     assert(room.hostId === context.self.id, 'POLICY_DENIED', 403, '仅主持人可以操作');
   }
   return true;
+}
+
+/** 连线/断线（powerPolicy）与点歌（controlPolicy）分开判断。 */
+export function authorizePower({ context, room, policy }) {
+  if (policy === 'readonly') throw new AppError('READONLY', 403, '当前禁止连线/断线操作');
+  if (policy === 'host') {
+    assert(room.hostId, 'POLICY_DENIED', 403, '主持人尚未确定');
+    assert(room.hostId === context.self.id, 'POLICY_DENIED', 403, '仅主持人可以连线/断线');
+  }
+  return true;
+}
+
+/** 是否应在伪会话里附带 bot.manage（供 WebUI 显示设置页机器人区）。不抛错。 */
+export function canGrantBotManage({ context, room, policy }) {
+  if (!context?.self?.id) return false;
+  if (policy === 'readonly') return false;
+  if (policy === 'everyone') return true;
+  if (policy === 'host') return !!room?.hostId && room.hostId === context.self.id;
+  return false;
 }
 
 function validateValue(value, rule, key) {
